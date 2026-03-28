@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Omni AI - Male Voice Assistant</title>
+    <style>
+        :root {
+            --bg-color: #0d1117;
+            --container-bg: #161b22;
+            --accent-color: #1f6feb;
+            --user-bubble: #21262d;
+            --ai-bubble: #1f6feb;
+            --text-main: #c9d1d9;
+        }
+
+        body, html {
+            height: 100%; margin: 0;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            overflow: hidden;
+        }
+
+        #login-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--bg-color);
+            display: flex; justify-content: center; align-items: center;
+            z-index: 1000;
+        }
+
+        .login-card {
+            background: var(--container-bg);
+            padding: 40px; border-radius: 15px;
+            text-align: center; border: 1px solid #30363d;
+            box-shadow: 0 0 30px rgba(0,0,0,0.5);
+        }
+
+        .app-wrapper {
+            display: none; flex-direction: column; height: 100vh;
+            max-width: 800px; margin: 0 auto;
+            border-left: 1px solid #30363d; border-right: 1px solid #30363d;
+        }
+
+        header {
+            padding: 20px; background: var(--container-bg);
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid #30363d;
+        }
+
+        #chat-window {
+            flex: 1; padding: 20px; overflow-y: auto;
+            display: flex; flex-direction: column; gap: 15px;
+        }
+
+        .msg {
+            max-width: 80%; padding: 12px 18px; border-radius: 20px;
+            font-size: 15px; animation: slideUp 0.3s ease;
+        }
+
+        @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .user { align-self: flex-end; background: var(--user-bubble); color: white; border: 1px solid #30363d; }
+        .ai { align-self: flex-start; background: var(--ai-bubble); color: white; font-weight: 500; }
+
+        .input-box {
+            padding: 25px; background: var(--container-bg);
+            display: flex; gap: 10px; border-top: 1px solid #30363d;
+        }
+
+        input {
+            flex: 1; padding: 15px; background: #0d1117;
+            border: 1px solid #30363d; border-radius: 10px; color: white; outline: none;
+        }
+
+        .btn {
+            padding: 10px 20px; border: none; border-radius: 8px;
+            cursor: pointer; font-weight: bold; transition: 0.3s;
+        }
+
+        .btn-send { background: var(--accent-color); color: white; }
+        .btn-voice { background: #8957e5; color: white; }
+        .listening { animation: pulse 1.5s infinite; background: #f85149 !important; }
+
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <div id="login-overlay">
+        <div class="login-card">
+            <h1 style="color: var(--accent-color);">OMNI AI OS</h1>
+            <input type="text" id="user-id" placeholder="Enter Username" style="width: 250px; margin-bottom: 10px;"><br>
+            <input type="password" id="pass-id" placeholder="Enter Password" style="width: 250px; margin-bottom: 20px;"><br>
+            <button class="btn btn-send" onclick="initApp()">LOGIN SYSTEM</button>
+        </div>
+    </div>
+
+    <div class="app-wrapper" id="main-app">
+        <header>
+            <div><strong>Male Voice Assistant</strong></div>
+            <div id="status">Online</div>
+        </header>
+
+        <div id="chat-window"></div>
+
+        <div class="input-box">
+            <button id="voice-btn" class="btn btn-voice" onclick="startVoice()">🎤 Voice</button>
+            <input type="text" id="query" placeholder="Say something or type command..." onkeypress="if(event.key === 'Enter') handleSend()">
+            <button class="btn btn-send" onclick="handleSend()">SEND</button>
+        </div>
+    </div>
+
+    <script>
+        const chatWindow = document.getElementById('chat-window');
+        const queryInput = document.getElementById('query');
+        const voiceBtn = document.getElementById('voice-btn');
+        let userName = "";
+
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const recognition = SpeechRecognition ? new SpeechRecognition() : null;
+        const synth = window.speechSynthesis;
+
+        if (recognition) {
+            recognition.continuous = false;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = () => {
+                voiceBtn.classList.add('listening');
+                voiceBtn.innerText = "Listening...";
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                queryInput.value = transcript;
+                handleSend();
+            };
+
+            recognition.onend = () => {
+                voiceBtn.classList.remove('listening');
+                voiceBtn.innerText = "🎤 Voice";
+            };
+        }
+
+        function initApp() {
+            const id = document.getElementById('user-id').value;
+            if(id) {
+                userName = id;
+                document.getElementById('login-overlay').style.display = 'none';
+                document.getElementById('main-app').style.display = 'flex';
+                speakText(`System authorized. Welcome back, master ${userName}.`);
+                addMsg('ai', `Welcome ${userName}. Boy voice activated.`);
+            }
+        }
+
+        function handleSend() {
+            const val = queryInput.value.trim();
+            if(!val) return;
+            addMsg('user', val);
+            queryInput.value = "";
+            setTimeout(() => {
+                const reply = processCommand(val.toLowerCase());
+                addMsg('ai', reply);
+                speakText(reply);
+            }, 600);
+        }
+
+        function processCommand(cmd) {
+            if(cmd.includes('lock')) return "Locking your workstation now.";
+            if(cmd.includes('restart')) return "Rebooting the system components.";
+            if(cmd.includes('shutdown')) return "Shutting down all processes. Goodbye.";
+            if(cmd.includes('open google')) { window.open('https://google.com'); return "Opening Google Chrome."; }
+            if(cmd.includes('open youtube')) { window.open('https://youtube.com'); return "Launching YouTube Media Player."; }
+            if(cmd.includes('time')) return "It is currently " + new Date().toLocaleTimeString();
+            if(cmd.includes('who are you')) return "I am your personal male AI assistant.";
+            
+            return "Task completed as requested.";
+        }
+
+        function speakText(text) {
+            if (synth.speaking) synth.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            const voices = synth.getVoices();
+            
+            // Try to find a Male English voice
+            let maleVoice = voices.find(v => v.name.toLowerCase().includes('male') || v.name.toLowerCase().includes('david') || v.name.toLowerCase().includes('google us english'));
+            
+            if(maleVoice) utter.voice = maleVoice;
+            utter.pitch = 0.8; // Low pitch for male sound
+            utter.rate = 1;
+            synth.speak(utter);
+        }
+
+        function startVoice() {
+            if (recognition) recognition.start();
+            else alert("Voice recognition not supported.");
+        }
+
+        function addMsg(role, text) {
+            const m = document.createElement('div');
+            m.className = `msg ${role}`;
+            m.innerText = text;
+            chatWindow.appendChild(m);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        // Preload voices
+        window.speechSynthesis.onvoiceschanged = function() {
+            window.speechSynthesis.getVoices();
+        };
+
+    </script>
+</body>
+</html>
